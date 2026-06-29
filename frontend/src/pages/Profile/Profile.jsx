@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { getStoredUser, logout } from '../../utils/auth';
+import { Navigate } from 'react-router-dom';
+import AuthenticatedLayout from '../../components/AuthenticatedLayout';
+import { getStoredUser } from '../../utils/auth';
 
 /**
  * Renders the protected profile view for the authenticated user.
@@ -8,20 +9,14 @@ import { getStoredUser, logout } from '../../utils/auth';
  * @returns {JSX.Element} The profile page view.
  */
 export default function ProfilePage() {
-  const navigate = useNavigate();
   const user = useMemo(() => getStoredUser(), []);
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
-
   return (
-    <div className="page-shell">
+    <AuthenticatedLayout>
       <article className="auth-card profile-card">
         <header>
           <h1>User Profile</h1>
@@ -34,10 +29,7 @@ export default function ProfilePage() {
           <p><strong>Role:</strong> Administrator</p>
         </section>
 
-        <footer>
-          <button className="secondary-button" type="button" onClick={handleLogout}>Logout</button>
-        </footer>
       </article>
-    </div>
+    </AuthenticatedLayout>
   );
 }

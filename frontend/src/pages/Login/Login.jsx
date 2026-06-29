@@ -27,7 +27,7 @@ export default function LoginPage() {
     }
 
     if (login(username, password)) {
-      navigate('/profile');
+      navigate('/workspace');
       return;
     }
 

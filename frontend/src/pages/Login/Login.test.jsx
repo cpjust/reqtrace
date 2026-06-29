@@ -12,14 +12,14 @@ describe('LoginPage', () => {
     localStorage.clear();
   });
 
-  it('accepts valid credentials and navigates to the profile page', async () => {
+  it('accepts valid credentials and navigates to the workspace page', async () => {
     const user = userEvent.setup();
 
     render(
       <MemoryRouter initialEntries={['/login']}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/profile" element={<h1>User Profile</h1>} />
+          <Route path="/workspace" element={<h1>Workspace Dashboard</h1>} />
         </Routes>
       </MemoryRouter>
     );
@@ -28,7 +28,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'password');
     await user.click(screen.getByRole('button', { name: /login/i }));
 
-    expect(await screen.findByRole('heading', { name: /user profile/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /workspace dashboard/i })).toBeInTheDocument();
     expect(localStorage.getItem('reqtrace-auth')).toContain('Administrator');
   });
 
