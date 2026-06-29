@@ -5,15 +5,17 @@ import HeaderMenu from './HeaderMenu';
 /**
  * Renders the authenticated application shell with a top menu and collapsible side panels.
  *
- * @param {{ children: JSX.Element }} props - The page content to render inside the shell.
+ * @param {{ children: JSX.Element, leftPanelTitle?: string, leftPanelContent?: JSX.Element, mainClassName?: string }} props - The page content to render inside the shell.
  * @returns {JSX.Element} The authenticated layout.
  */
-export default function AuthenticatedLayout({ children }) {
+export default function AuthenticatedLayout({ children, leftPanelTitle = 'Navigation', leftPanelContent, mainClassName = '' }) {
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  const [showGuidelines, setShowGuidelines] = useState(true);
 
   const toggleLeftPanel = () => setLeftOpen((prev) => !prev);
   const toggleRightPanel = () => setRightOpen((prev) => !prev);
+  const toggleGuidelines = () => setShowGuidelines((prev) => !prev);
 
   return (
     <div className="workspace-shell">
@@ -25,14 +27,16 @@ export default function AuthenticatedLayout({ children }) {
           <HeaderMenu
             leftOpen={leftOpen}
             rightOpen={rightOpen}
+            showGuidelines={showGuidelines}
             onToggleLeft={toggleLeftPanel}
             onToggleRight={toggleRightPanel}
+            onToggleGuidelines={toggleGuidelines}
           />
         </Group>
       </header>
 
       <div className="workspace-body">
-        {/* Left panel with navigation and recent files */}
+        {/* Left panel with shapes */}
         <aside className={`workspace-panel workspace-panel-left ${leftOpen ? 'open' : 'collapsed'}`}>
           <div className="workspace-panel-header">
             {leftOpen ? (
@@ -40,23 +44,16 @@ export default function AuthenticatedLayout({ children }) {
             ) : (
               <ActionIcon variant="subtle" color="gray" onClick={() => setLeftOpen(true)} aria-label="Expand left panel">{'>>'}</ActionIcon>
             )}
-            {leftOpen && <Text fw={600}>Navigation</Text>}
+            {leftOpen && <Text fw={600}>{leftPanelTitle}</Text>}
           </div>
           {leftOpen && (
             <Stack gap="sm" className="workspace-panel-content">
-              <Paper className="workspace-card" p="md" withBorder>
-                <Text fw={600}>Requirements</Text>
-                <Text size="sm" c="dimmed">Traceability backlog</Text>
-              </Paper>
-              <Paper className="workspace-card" p="md" withBorder>
-                <Text fw={600}>Recent files</Text>
-                <Text size="sm" c="dimmed">Spec review, roadmap, test matrix</Text>
-              </Paper>
+              {leftPanelContent}
             </Stack>
           )}
         </aside>
 
-        <main className="workspace-content">{children}</main>
+        <main className={`workspace-content ${mainClassName}`.trim()}>{typeof children === 'function' ? children({ showGuidelines }) : children}</main>
 
         {/* Right panel with insights */}
         <aside className={`workspace-panel workspace-panel-right ${rightOpen ? 'open' : 'collapsed'}`}>
