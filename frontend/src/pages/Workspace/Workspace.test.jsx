@@ -26,4 +26,24 @@ describe('WorkspacePage', () => {
     expect(screen.queryByTestId('workspace-guidelines')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /show guidelines/i })).toBeInTheDocument();
   });
+
+  it('deletes the selected shape when the delete key is pressed', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MantineProvider>
+        <MemoryRouter>
+          <WorkspacePage />
+        </MemoryRouter>
+      </MantineProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /rectangle/i }));
+
+    expect(screen.getAllByTestId('workspace-canvas-item')).toHaveLength(1);
+
+    await user.keyboard('{Delete}');
+
+    expect(screen.queryByTestId('workspace-canvas-item')).not.toBeInTheDocument();
+  });
 });

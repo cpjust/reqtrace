@@ -90,6 +90,30 @@ export default function WorkspacePage() {
     event.target.value = '';
   };
 
+  const deleteSelectedItem = () => {
+    if (!selectedId) {
+      return;
+    }
+
+    setItems((prev) => prev.filter((item) => item.id !== selectedId));
+    setSelectedId(null);
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        deleteSelectedItem();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [selectedId]);
+
   useEffect(() => {
     if (!dragState && !resizeState) {
       return undefined;
@@ -166,6 +190,8 @@ export default function WorkspacePage() {
                   key={item.id}
                   className={`workspace-canvas-item ${isSelected ? 'selected' : ''} ${item.type}`}
                   style={commonStyle}
+                  data-testid="workspace-canvas-item"
+                  data-selected={isSelected}
                   onPointerDown={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
