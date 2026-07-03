@@ -9,10 +9,21 @@ const SHAPE_OPTIONS = [
   { label: 'Text', type: 'text' },
 ];
 
+/**
+ * Generates a unique ID for each item.
+ *
+ * @returns {string} A unique ID.
+ */
 function createId() {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+/**
+ * Returns the default dimensions for a given shape type.
+ *
+ * @param {string} type - The type of the shape.
+ * @returns {Object} The default width and height for the shape.
+ */
 function getDefaultItem(type) {
   switch (type) {
     case 'circle':
@@ -32,6 +43,24 @@ function getDefaultItem(type) {
 }
 
 /**
+ * Calculates the offsets for the diamond shape's resize handles based on its dimensions.
+ *
+ * @param {number} width - The width of the diamond shape.
+ * @param {number} height - The height of the diamond shape.
+ * @returns {Object} The vertical and horizontal offsets for the resize handles.
+ */
+function getDiamondHandleOffsets(width, height) {
+  // The diamond shape's resize handles are positioned at the midpoints of its edges, which are offset from the center by half the width and height.
+  // To ensure that the handles are correctly positioned, we calculate the diagonal offset based on the width and height of the diamond.
+  // The vertical and horizontal offsets are then derived from this diagonal offset, ensuring that they do not exceed half the respective dimensions of the diamond.
+  const diagonalOffset = (width + height) / (2 * Math.sqrt(2));
+  return {
+    verticalOffset: Math.max(0, diagonalOffset - height / 2),
+    horizontalOffset: Math.max(0, diagonalOffset - width / 2),
+  };
+}
+
+/**
  * Renders the workspace dashboard page for authenticated users.
  *
  * @returns {JSX.Element} The workspace page view.
@@ -40,9 +69,15 @@ export default function WorkspacePage() {
   const canvasRef = useRef(null);
   const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [dragState, setDragState] = useState(null);
   const [resizeState, setResizeState] = useState(null);
 
+  /**
+   * Adds a new item to the workspace.
+   *
+   * @param {string} type - The type of the item to add.
+   */
   const addItem = (type) => {
     const bounds = canvasRef.current?.getBoundingClientRect();
     const defaults = getDefaultItem(type);
@@ -62,6 +97,11 @@ export default function WorkspacePage() {
     setSelectedId(nextItem.id);
   };
 
+  /**
+   * Handles the addition of an image item to the workspace.
+   *
+   * @param {Object} event - The file input change event.
+   */
   const handleImageAdd = (event) => {
     const file = event.target.files?.[0];
     if (!file) {
@@ -90,17 +130,37 @@ export default function WorkspacePage() {
     event.target.value = '';
   };
 
+  /**
+   * Clears the current selection.
+   */
+  const clearSelection = () => {
+    setSelectedId(null);
+    setEditingId(null);
+  };
+
+  /**
+   * Deletes the currently selected item.
+   */
   const deleteSelectedItem = () => {
     if (!selectedId) {
       return;
     }
 
     setItems((prev) => prev.filter((item) => item.id !== selectedId));
-    setSelectedId(null);
+    clearSelection();
   };
 
   useEffect(() => {
+    /**
+     * Handles the keydown event for deleting the selected item.
+     *
+     * @param {Object} event - The keydown event.
+     */
     const handleKeyDown = (event) => {
+      if (editingId) {
+        return;
+      }
+
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
         deleteSelectedItem();
@@ -112,13 +172,18 @@ export default function WorkspacePage() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [selectedId]);
+  }, [editingId, selectedId]);
 
   useEffect(() => {
     if (!dragState && !resizeState) {
       return undefined;
     }
 
+    /**
+     * Handles the movement of the pointer (mouse or touch) while dragging or resizing an item.
+     *
+     * @param {Object} event - The pointer move event.
+     */
     const handlePointerMove = (event) => {
       const canvasBounds = canvasRef.current?.getBoundingClientRect();
       if (!canvasBounds) {
@@ -126,6 +191,7 @@ export default function WorkspacePage() {
       }
 
       if (dragState) {
+        // Calculate the new position of the dragged item, ensuring it stays within the canvas bounds.
         const nextX = Math.min(Math.max(event.clientX - canvasBounds.left - dragState.offsetX, 8), canvasBounds.width - 120);
         const nextY = Math.min(Math.max(event.clientY - canvasBounds.top - dragState.offsetY, 8), canvasBounds.height - 80);
 
@@ -133,13 +199,62 @@ export default function WorkspacePage() {
       }
 
       if (resizeState) {
-        const nextWidth = Math.max(80, event.clientX - canvasBounds.left - resizeState.startX);
-        const nextHeight = Math.max(60, event.clientY - canvasBounds.top - resizeState.startY);
+        // Calculate the new dimensions and position of the resized item based on the pointer movement and the resize handle being used.
+        const deltaX = event.clientX - canvasBounds.left - resizeState.startPointX;
+        const deltaY = event.clientY - canvasBounds.top - resizeState.startPointY;
+        const startWidth = resizeState.startWidth;
+        const startHeight = resizeState.startHeight;
+        const startX = resizeState.startX;
+        const startY = resizeState.startY;
 
-        setItems((prev) => prev.map((item) => (item.id === resizeState.id ? { ...item, width: nextWidth, height: nextHeight } : item)));
+        let nextWidth = startWidth;
+        let nextHeight = startHeight;
+        let nextX = startX;
+        let nextY = startY;
+
+        // Adjust the width and height based on the direction of the resize handle and the pointer movement, ensuring minimum dimensions are respected.
+        if (resizeState.axis === 'horizontal') {
+          // 'e' for east (right), 'w' for west (left)
+          if (resizeState.corner.includes('e')) {
+            nextWidth = Math.max(80, startWidth + deltaX);
+          } else if (resizeState.corner.includes('w')) {
+            nextWidth = Math.max(80, startWidth - deltaX);
+            nextX = startX + (startWidth - nextWidth);
+          }
+        } else if (resizeState.axis === 'vertical') {
+          // 's' for south (bottom), 'n' for north (top)
+          if (resizeState.corner.includes('s')) {
+            nextHeight = Math.max(60, startHeight + deltaY);
+          } else if (resizeState.corner.includes('n')) {
+            nextHeight = Math.max(60, startHeight - deltaY);
+            nextY = startY + (startHeight - nextHeight);
+          }
+        } else {
+          // Handle both horizontal and vertical resizing for corner handles (e.g., 'nw', 'ne', 'sw', 'se').
+          // 'e' for east (right), 'w' for west (left)
+          if (resizeState.corner.includes('e')) {
+            nextWidth = Math.max(80, startWidth + deltaX);
+          } else if (resizeState.corner.includes('w')) {
+            nextWidth = Math.max(80, startWidth - deltaX);
+            nextX = startX + (startWidth - nextWidth);
+          }
+
+          // 's' for south (bottom), 'n' for north (top)
+          if (resizeState.corner.includes('s')) {
+            nextHeight = Math.max(60, startHeight + deltaY);
+          } else if (resizeState.corner.includes('n')) {
+            nextHeight = Math.max(60, startHeight - deltaY);
+            nextY = startY + (startHeight - nextHeight);
+          }
+        }
+
+        setItems((prev) => prev.map((item) => (item.id === resizeState.id ? { ...item, x: nextX, y: nextY, width: nextWidth, height: nextHeight } : item)));
       }
     };
 
+    /**
+     * Handles the release of the pointer (mouse or touch) after dragging or resizing an item.
+     */
     const handlePointerUp = () => {
       setDragState(null);
       setResizeState(null);
@@ -154,6 +269,9 @@ export default function WorkspacePage() {
     };
   }, [dragState, resizeState]);
 
+  /**
+   * Content for the left panel, which includes shape options and an image upload button.
+   */
   const leftPanelContent = (
     <div className="workspace-shape-palette">
       <p className="workspace-shape-help">Add elements and arrange them on the canvas.</p>
@@ -173,7 +291,7 @@ export default function WorkspacePage() {
     <AuthenticatedLayout leftPanelTitle="Shapes" leftPanelContent={leftPanelContent} mainClassName="workspace-page-main">
       {({ showGuidelines }) => (
         <div className="workspace-canvas-shell">
-          <div className="workspace-canvas" ref={canvasRef} data-testid="workspace-canvas">
+          <div className="workspace-canvas" ref={canvasRef} data-testid="workspace-canvas" onPointerDown={clearSelection}>
             {showGuidelines ? <div className="workspace-canvas-grid" data-testid="workspace-guidelines" /> : null}
             {items.map((item) => {
               const isSelected = item.id === selectedId;
@@ -182,14 +300,21 @@ export default function WorkspacePage() {
                 top: `${item.y}px`,
                 width: `${item.width}px`,
                 height: `${item.height}px`,
-                backgroundColor: item.type === 'text' ? 'rgba(255,255,255,0.95)' : '#fff',
               };
+              const diamondOffsets = item.type === 'diamond' ? getDiamondHandleOffsets(item.width, item.height) : null;
+              const itemStyle = diamondOffsets
+                ? {
+                    ...commonStyle,
+                    ['--diamond-vertical-offset']: `${diamondOffsets.verticalOffset}px`,
+                    ['--diamond-horizontal-offset']: `${diamondOffsets.horizontalOffset}px`,
+                  }
+                : commonStyle;
 
               return (
                 <div
                   key={item.id}
                   className={`workspace-canvas-item ${isSelected ? 'selected' : ''} ${item.type}`}
-                  style={commonStyle}
+                  style={itemStyle}
                   data-testid="workspace-canvas-item"
                   data-selected={isSelected}
                   onPointerDown={(event) => {
@@ -206,13 +331,20 @@ export default function WorkspacePage() {
                       offsetY: event.clientY - canvasBounds.top - item.y,
                     });
                   }}
+                  onDoubleClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (item.type === 'text') {
+                      setEditingId(item.id);
+                    }
+                  }}
                 >
                   {item.type === 'rectangle' && <div className="workspace-canvas-shape rectangle" style={{ borderColor: item.color }} />}
                   {item.type === 'circle' && <div className="workspace-canvas-shape circle" style={{ borderColor: item.color }} />}
                   {item.type === 'diamond' && <div className="workspace-canvas-shape diamond" style={{ borderColor: item.color }} />}
                   {item.type === 'arrow' && (
-                    <svg viewBox="0 0 180 70" className="workspace-canvas-arrow" aria-hidden="true">
-                      <line x1="10" y1="35" x2="120" y2="35" stroke={item.color} strokeWidth="4" markerEnd="url(#arrowhead)" />
+                    <svg viewBox={`0 0 ${item.width} ${item.height}`} className="workspace-canvas-arrow" aria-hidden="true">
+                      <line x1="0" y1={item.height / 2} x2={Math.max(10, item.width - 10)} y2={item.height / 2} stroke={item.color} strokeWidth="4" markerEnd="url(#arrowhead)" />
                       <defs>
                         <marker id="arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
                           <path d="M0,0 L8,4 L0,8 z" fill={item.color} />
@@ -220,27 +352,203 @@ export default function WorkspacePage() {
                       </defs>
                     </svg>
                   )}
-                  {item.type === 'text' && <div className="workspace-canvas-text">{item.text}</div>}
+                  {item.type === 'text' && (editingId === item.id ? (
+                    <textarea
+                      className="workspace-canvas-text-editor"
+                      aria-label="Text content"
+                      value={item.text}
+                      onChange={(event) => {
+                        setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, text: event.target.value } : entry)));
+                      }}
+                      onBlur={() => setEditingId(null)}
+                      autoFocus
+                    />
+                  ) : (
+                    <div className="workspace-canvas-text">{item.text}</div>
+                  ))}
                   {item.type === 'image' && (
                     item.imageSrc ? <img src={item.imageSrc} alt={item.text} className="workspace-canvas-image" /> : <div className="workspace-canvas-placeholder">Image</div>
                   )}
                   {isSelected && (
-                    <div
-                      className="workspace-canvas-resize-handle"
-                      onPointerDown={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        const canvasBounds = canvasRef.current?.getBoundingClientRect();
-                        if (!canvasBounds) {
-                          return;
-                        }
-                        setResizeState({
-                          id: item.id,
-                          startX: event.clientX - canvasBounds.left - item.width,
-                          startY: event.clientY - canvasBounds.top - item.height,
-                        });
-                      }}
-                    />
+                    <>
+                      <div className="workspace-canvas-outline" />
+                      <div
+                        className="workspace-canvas-resize-handle resize-n"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'n',
+                            axis: 'vertical',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-s"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 's',
+                            axis: 'vertical',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-w"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'w',
+                            axis: 'horizontal',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-e"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'e',
+                            axis: 'horizontal',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-nw"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'nw',
+                            axis: 'both',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-ne"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'ne',
+                            axis: 'both',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-sw"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'sw',
+                            axis: 'both',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                      <div
+                        className="workspace-canvas-resize-handle resize-se"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const canvasBounds = canvasRef.current?.getBoundingClientRect();
+                          if (!canvasBounds) {
+                            return;
+                          }
+                          setResizeState({
+                            id: item.id,
+                            corner: 'se',
+                            axis: 'both',
+                            startPointX: event.clientX - canvasBounds.left,
+                            startPointY: event.clientY - canvasBounds.top,
+                            startX: item.x,
+                            startY: item.y,
+                            startWidth: item.width,
+                            startHeight: item.height,
+                          });
+                        }}
+                      />
+                    </>
                   )}
                 </div>
               );

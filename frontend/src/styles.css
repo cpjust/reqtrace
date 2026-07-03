@@ -303,20 +303,18 @@ footer { display: flex; justify-content: flex-end; }
 .workspace-canvas-item {
   position: absolute;
   cursor: grab;
-  border-radius: 16px;
-  border: 2px solid #bfdbfe;
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.12);
+  border: none;
+  background: transparent;
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
   user-select: none;
 }
 
 .workspace-canvas-item.selected {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  box-shadow: none;
 }
 
 .workspace-canvas-item.arrow {
@@ -329,11 +327,17 @@ footer { display: flex; justify-content: flex-end; }
   width: 100%;
   height: 100%;
   border: 3px solid #2563eb;
-  background: rgba(255, 255, 255, 0.78);
+  background: transparent;
+}
+
+.workspace-canvas-outline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .workspace-canvas-shape.rectangle {
-  border-radius: 16px;
+  border-radius: 0;
 }
 
 .workspace-canvas-shape.circle {
@@ -342,7 +346,55 @@ footer { display: flex; justify-content: flex-end; }
 
 .workspace-canvas-shape.diamond {
   transform: rotate(45deg);
-  border-radius: 24px;
+  border-radius: 0;
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-n {
+  top: calc(-1 * var(--diamond-vertical-offset));
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-s {
+  bottom: calc(-1 * var(--diamond-vertical-offset));
+  left: 50%;
+  transform: translate(-50%, 50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-w {
+  left: calc(-1 * var(--diamond-horizontal-offset));
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-e {
+  right: calc(-1 * var(--diamond-horizontal-offset));
+  top: 50%;
+  transform: translate(50%, -50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-nw {
+  top: calc(-1 * var(--diamond-vertical-offset));
+  left: calc(-1 * var(--diamond-horizontal-offset));
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-ne {
+  top: calc(-1 * var(--diamond-vertical-offset));
+  right: calc(-1 * var(--diamond-horizontal-offset));
+  transform: translate(50%, -50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-sw {
+  bottom: calc(-1 * var(--diamond-vertical-offset));
+  left: calc(-1 * var(--diamond-horizontal-offset));
+  transform: translate(-50%, 50%) rotate(-45deg);
+}
+
+.workspace-canvas-item.diamond .workspace-canvas-resize-handle.resize-se {
+  bottom: calc(-1 * var(--diamond-vertical-offset));
+  right: calc(-1 * var(--diamond-horizontal-offset));
+  transform: translate(50%, 50%) rotate(-45deg);
 }
 
 .workspace-canvas-arrow {
@@ -351,10 +403,30 @@ footer { display: flex; justify-content: flex-end; }
 }
 
 .workspace-canvas-text {
+  width: 100%;
+  height: 100%;
   padding: 10px 12px;
   font-size: 0.95rem;
   color: #111827;
   text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workspace-canvas-text-editor {
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  padding: 10px 12px;
+  font: inherit;
+  color: #111827;
+  white-space: pre-wrap;
 }
 
 .workspace-canvas-image,
@@ -372,12 +444,66 @@ footer { display: flex; justify-content: flex-end; }
 
 .workspace-canvas-resize-handle {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
+  background: rgba(37, 99, 235, 0.18);
+  border: 1px solid rgba(37, 99, 235, 0.7);
   border-radius: 999px;
-  background: #2563eb;
+  cursor: nwse-resize;
+  z-index: 2;
+}
+
+.workspace-canvas-resize-handle.resize-n,
+.workspace-canvas-resize-handle.resize-s {
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.workspace-canvas-resize-handle.resize-w,
+.workspace-canvas-resize-handle.resize-e {
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.workspace-canvas-resize-handle.resize-n {
+  top: -6px;
+}
+
+.workspace-canvas-resize-handle.resize-s {
+  bottom: -6px;
+}
+
+.workspace-canvas-resize-handle.resize-w {
+  left: -6px;
+}
+
+.workspace-canvas-resize-handle.resize-e {
+  right: -6px;
+}
+
+.workspace-canvas-resize-handle.resize-nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.workspace-canvas-resize-handle.resize-ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.workspace-canvas-resize-handle.resize-sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.workspace-canvas-resize-handle.resize-se {
+  bottom: -6px;
+  right: -6px;
   cursor: nwse-resize;
 }
 
