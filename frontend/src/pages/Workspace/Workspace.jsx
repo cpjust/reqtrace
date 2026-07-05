@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import AuthenticatedLayout from '../../components/AuthenticatedLayout';
+import PropertyPanel from '../../components/PropertyPanel';
 
 const SHAPE_OPTIONS = [
   { label: 'Rectangle', type: 'rectangle' },
@@ -43,6 +44,27 @@ function getDefaultItem(type) {
 }
 
 /**
+ * Returns the default properties for a given shape type.
+ *
+ * @param {string} type - The type of the shape.
+ * @returns {Object} The default properties for the shape.
+ */
+function getDefaultShapeProperties(type) {
+  const defaults = getDefaultItem(type);
+  return {
+    width: defaults.width,
+    height: defaults.height,
+    color: '#2563eb',
+    fillColor: type === 'text' ? '#eff6ff' : type === 'image' ? '#ffffff' : '#dbeafe',
+    textColor: type === 'text' ? '#111827' : '#111827',
+    opacity: 100,
+    rotation: 0,
+    text: defaults.text ?? 'New item',
+    imageSrc: type === 'image' ? null : null,
+  };
+}
+
+/**
  * Calculates the offsets for the diamond shape's resize handles based on its dimensions.
  *
  * @param {number} width - The width of the diamond shape.
@@ -61,6 +83,21 @@ function getDiamondHandleOffsets(width, height) {
 }
 
 /**
+ * Converts a hexadecimal color to RGBA.
+ *
+ * @param {string} hex - The hexadecimal color.
+ * @param {number} opacity - The opacity value.
+ * @returns {string} The RGBA color.
+ */
+function hexToRgba(hex, opacity = 1) {
+  const normalized = hex.replace('#', '');
+  const r = parseInt(normalized.slice(0, 2), 16);
+  const g = parseInt(normalized.slice(2, 4), 16);
+  const b = parseInt(normalized.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+}
+
+/**
  * Renders the workspace dashboard page for authenticated users.
  *
  * @returns {JSX.Element} The workspace page view.
@@ -72,6 +109,79 @@ export default function WorkspacePage() {
   const [editingId, setEditingId] = useState(null);
   const [dragState, setDragState] = useState(null);
   const [resizeState, setResizeState] = useState(null);
+  const [canvasProperties, setCanvasProperties] = useState({ backgroundColor: '#ffffff', opacity: 100 });
+
+  const selectedItem = items.find((item) => item.id === selectedId) ?? null;
+
+  /**
+   * Updates a property of the selected item.
+   *
+   * @param {string} key - The property key to update.
+   * @param {any} value - The new value for the property.
+   */
+  const updateSelectedItemProperty = (key, value) => {
+    if (!selectedId) {
+      return;
+    }
+
+    setItems((prev) => prev.map((item) => (item.id === selectedId ? { ...item, [key]: value } : item)));
+  };
+
+  /**
+   * Resets the selected item to its default properties while preserving its current position.
+   */
+  const resetSelectedItemToDefaults = () => {
+    if (!selectedId) {
+      return;
+    }
+
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== selectedId) {
+        return item;
+      }
+
+      const defaults = getDefaultShapeProperties(item.type);
+      const preservedImageSrc = item.type === 'image' ? item.imageSrc : undefined;
+
+      return {
+        ...item,
+        ...defaults,
+        x: item.x,
+        y: item.y,
+        ...(preservedImageSrc ? { imageSrc: preservedImageSrc } : {}),
+      };
+    }));
+  };
+
+  /**
+   * Updates a property of the canvas.
+   *
+   * @param {string} key - The property key to update.
+   * @param {any} value - The new value for the property.
+   */
+  const updateCanvasProperty = (key, value) => {
+    setCanvasProperties((prev) => ({ ...prev, [key]: value }));
+  };
+
+  /**
+   * Handles the update of the image file for the selected item.
+   *
+   * @param {Object} event - The file input change event.
+   */
+  const handleUpdateImageFile = (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !selectedItem) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateSelectedItemProperty('imageSrc', reader.result);
+      updateSelectedItemProperty('text', file.name);
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  };
 
   /**
    * Adds a new item to the workspace.
@@ -86,11 +196,9 @@ export default function WorkspacePage() {
       type,
       x: Math.max(24, Math.round((bounds?.width ?? 640) / 2 - defaults.width / 2)),
       y: Math.max(24, Math.round((bounds?.height ?? 420) / 2 - defaults.height / 2)),
-      width: defaults.width,
-      height: defaults.height,
-      color: '#2563eb',
+      ...getDefaultShapeProperties(type),
       text: defaults.text ?? 'New item',
-      imageSrc: null,
+      textColor: type === 'text' ? '#111827' : undefined,
     };
 
     setItems((prev) => [...prev, nextItem]);
@@ -118,6 +226,10 @@ export default function WorkspacePage() {
         width: 220,
         height: 140,
         color: '#1d4ed8',
+        fillColor: '#ffffff',
+        textColor: '#111827',
+        opacity: 100,
+        rotation: 0,
         text: file.name,
         imageSrc: reader.result,
       };
@@ -158,6 +270,17 @@ export default function WorkspacePage() {
      */
     const handleKeyDown = (event) => {
       if (editingId) {
+        return;
+      }
+
+      // Check if the event target is a text input or textarea to avoid deleting items while typing.
+      const target = event.target;
+      const isTypingContext = target instanceof HTMLInputElement
+        || target instanceof HTMLTextAreaElement
+        || target instanceof HTMLSelectElement
+        || target?.isContentEditable;
+
+      if (isTypingContext) {
         return;
       }
 
@@ -270,6 +393,25 @@ export default function WorkspacePage() {
   }, [dragState, resizeState]);
 
   /**
+   * Content for the right panel, which renders properties for either the selected shape or the canvas.
+   */
+  const rightPanelContent = (
+    <PropertyPanel
+      selectedItem={selectedItem}
+      canvasProperties={canvasProperties}
+      onChangeProperty={(key, value) => {
+        if (selectedItem) {
+          updateSelectedItemProperty(key, value);
+        } else {
+          updateCanvasProperty(key, value);
+        }
+      }}
+      onResetToDefault={resetSelectedItemToDefaults}
+      onUpdateImageFile={handleUpdateImageFile}
+    />
+  );
+
+  /**
    * Content for the left panel, which includes shape options and an image upload button.
    */
   const leftPanelContent = (
@@ -288,10 +430,25 @@ export default function WorkspacePage() {
   );
 
   return (
-    <AuthenticatedLayout leftPanelTitle="Shapes" leftPanelContent={leftPanelContent} mainClassName="workspace-page-main">
+    <AuthenticatedLayout
+      leftPanelTitle="Shapes"
+      leftPanelContent={leftPanelContent}
+      rightPanelTitle="Properties"
+      rightPanelContent={rightPanelContent}
+      mainClassName="workspace-page-main"
+    >
       {({ showGuidelines }) => (
         <div className="workspace-canvas-shell">
-          <div className="workspace-canvas" ref={canvasRef} data-testid="workspace-canvas" onPointerDown={clearSelection}>
+          <div
+            className="workspace-canvas"
+            ref={canvasRef}
+            data-testid="workspace-canvas"
+            onPointerDown={clearSelection}
+            style={{
+              backgroundColor: canvasProperties.backgroundColor,
+              opacity: canvasProperties.opacity / 100,
+            }}
+          >
             {showGuidelines ? <div className="workspace-canvas-grid" data-testid="workspace-guidelines" /> : null}
             {items.map((item) => {
               const isSelected = item.id === selectedId;
@@ -300,6 +457,8 @@ export default function WorkspacePage() {
                 top: `${item.y}px`,
                 width: `${item.width}px`,
                 height: `${item.height}px`,
+                opacity: item.opacity / 100,
+                transform: item.rotation ? `rotate(${-item.rotation}deg)` : undefined,
               };
               const diamondOffsets = item.type === 'diamond' ? getDiamondHandleOffsets(item.width, item.height) : null;
               const itemStyle = diamondOffsets
@@ -339,9 +498,9 @@ export default function WorkspacePage() {
                     }
                   }}
                 >
-                  {item.type === 'rectangle' && <div className="workspace-canvas-shape rectangle" style={{ borderColor: item.color }} />}
-                  {item.type === 'circle' && <div className="workspace-canvas-shape circle" style={{ borderColor: item.color }} />}
-                  {item.type === 'diamond' && <div className="workspace-canvas-shape diamond" style={{ borderColor: item.color }} />}
+                  {item.type === 'rectangle' && <div className="workspace-canvas-shape rectangle" style={{ borderColor: item.color, backgroundColor: item.fillColor, opacity: item.opacity / 100 }} />}
+                  {item.type === 'circle' && <div className="workspace-canvas-shape circle" style={{ borderColor: item.color, backgroundColor: item.fillColor, opacity: item.opacity / 100 }} />}
+                  {item.type === 'diamond' && <div className="workspace-canvas-shape diamond" style={{ borderColor: item.color, backgroundColor: item.fillColor, opacity: item.opacity / 100 }} />}
                   {item.type === 'arrow' && (
                     <svg viewBox={`0 0 ${item.width} ${item.height}`} className="workspace-canvas-arrow" aria-hidden="true">
                       <line x1="0" y1={item.height / 2} x2={Math.max(10, item.width - 10)} y2={item.height / 2} stroke={item.color} strokeWidth="4" markerEnd="url(#arrowhead)" />
@@ -364,7 +523,9 @@ export default function WorkspacePage() {
                       autoFocus
                     />
                   ) : (
-                    <div className="workspace-canvas-text">{item.text}</div>
+                    <div className="workspace-canvas-text" style={{ backgroundColor: item.fillColor, color: item.textColor ?? '#111827', opacity: item.opacity / 100 }}>
+                      {item.text}
+                    </div>
                   ))}
                   {item.type === 'image' && (
                     item.imageSrc ? <img src={item.imageSrc} alt={item.text} className="workspace-canvas-image" /> : <div className="workspace-canvas-placeholder">Image</div>

@@ -46,4 +46,45 @@ describe('WorkspacePage', () => {
 
     expect(screen.queryByTestId('workspace-canvas-item')).not.toBeInTheDocument();
   });
+
+  it('resets a selected shape to its default properties without changing its position', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MantineProvider>
+        <MemoryRouter>
+          <WorkspacePage />
+        </MemoryRouter>
+      </MantineProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /rectangle/i }));
+
+    const widthInput = screen.getByLabelText(/width/i);
+    await user.clear(widthInput);
+    await user.type(widthInput, '280');
+
+    await user.click(screen.getByRole('button', { name: /reset to default/i }));
+
+    expect(widthInput).toHaveValue(160);
+    expect(screen.getByLabelText(/x/i)).toHaveValue(24);
+  });
+
+  it('does not delete a shape when the properties panel is focused', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MantineProvider>
+        <MemoryRouter>
+          <WorkspacePage />
+        </MemoryRouter>
+      </MantineProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /rectangle/i }));
+    await user.click(screen.getByLabelText(/width/i));
+    await user.keyboard('{Backspace}');
+
+    expect(screen.getAllByTestId('workspace-canvas-item')).toHaveLength(1);
+  });
 });

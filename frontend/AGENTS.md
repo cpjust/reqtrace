@@ -70,8 +70,7 @@ src/
 
 ## Documentation
 
-- Must document all exported/public classes, methods, functions, and interfaces with JSDoc.
-- Should document private helper functions when the purpose or behavior is not obvious.
+- Must document all public & private classes, methods, functions, and interfaces with JSDoc.
 - Keep documentation concise, accurate, and useful.
 - Do not add comments that merely restate the code.
 - Update README.md or related documentation when behavior or structure changes.
